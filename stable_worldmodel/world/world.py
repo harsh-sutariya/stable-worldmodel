@@ -614,6 +614,31 @@ class World:
         }
         frames: dict[int, list] = defaultdict(list) if video else None
 
+        # A state-only dataset (no `pixels` column) has no stored frames for the
+        # video panels. An env that can draw dataset state rows (`render_states`)
+        # supplies them: the dataset panel from the states, the goal from the
+        # goal image the env put in its infos.
+        goal_panel = None
+        if video and not dataset_videos:
+            env0 = self.envs.envs[0].unwrapped
+            state_col = getattr(env0, 'state_column', None)
+            if hasattr(env0, 'render_states') and state_col:
+                data = dataset.load_chunk(
+                    np.array(episodes_idx),
+                    np.array(start_steps),
+                    np.array(start_steps) + goal_offset + 1,
+                )
+                dataset_videos = [
+                    self.envs.envs[i].unwrapped.render_states(
+                        np.asarray(ep[state_col])
+                    )
+                    for i, ep in enumerate(data)
+                ]
+                goal_panel = [
+                    np.asarray(g)[-1] if np.asarray(g).ndim == 4 else g
+                    for g in self.infos['goal']
+                ]
+
         def on_step(world, mask):
             world.infos.update(deepcopy(goal_snapshot))
             results['episode_successes'] |= world.terminateds
@@ -634,7 +659,9 @@ class World:
                 {
                     'agent': frames,
                     'dataset': dataset_videos,
-                    'goal': [row['goal'] for row in goal_rows],
+                    'goal': goal_panel
+                    if goal_panel is not None
+                    else [row['goal'] for row in goal_rows],
                 },
             )
         return results

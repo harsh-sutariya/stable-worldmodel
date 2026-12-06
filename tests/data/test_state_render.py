@@ -75,3 +75,53 @@ def test_state_pixels_shape_and_normalisation():
     corner = out[0, 0, :, 8, 8]
     assert torch.allclose(corner, expected, atol=0.2)
     assert np.isfinite(out.numpy()).all()
+
+
+ENV_CFG = {**PUSHT_ENV, 'state_column': 'state'}
+EVAL_CFG = {
+    'observation_leaf': 'current.observation',
+    'proprio_columns': [0, 1, 5, 6],
+    'reset_options': {'state': 'state', 'goal_state': 'goal_state'},
+}
+
+
+@pytest.fixture(scope='module')
+def task():
+    from stable_worldmodel.envs.stable_envs_task import StableEnvsTask
+
+    t = StableEnvsTask(ENV_CFG, EVAL_CFG, device='cpu', size=224)
+    yield t
+    t.close()
+
+
+def test_task_env_resets_from_dataset_rows_and_exposes_the_goal(task):
+    init = {'state': ROWS[0].numpy()}
+    goal = {'goal_state': ROWS[1].numpy()}
+    options = task.reset_options_from_dataset(init, goal)
+    assert set(options) == {'state', 'goal_state'}
+    obs, info = task.reset(seed=0, options=options)
+    assert obs['state'].shape == (7,) and obs['proprio'].shape == (4,)
+    # the observation is the dataset row the env was reset to
+    assert np.allclose(obs['state'][:5], ROWS[0].numpy()[:5], atol=1.0)
+    assert (
+        info['goal'].shape == (224, 224, 3) and info['goal'].dtype == np.uint8
+    )
+
+
+def test_task_env_steps(task):
+    task.reset(
+        seed=0,
+        options=task.reset_options_from_dataset(
+            {'state': ROWS[0].numpy()}, {'goal_state': ROWS[1].numpy()}
+        ),
+    )
+    obs, reward, terminated, truncated, info = task.step(
+        np.zeros(2, np.float32)
+    )
+    assert obs['state'].shape == (7,)
+    assert isinstance(terminated, bool) and isinstance(truncated, bool)
+
+
+def test_task_env_renders_dataset_states_for_the_video(task):
+    frames = task.render_states(ROWS.numpy())
+    assert frames.shape == (3, 224, 224, 3) and frames.dtype == np.uint8

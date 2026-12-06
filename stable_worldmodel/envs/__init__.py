@@ -26,6 +26,14 @@ register(
     entry_point='stable_worldmodel.envs.pusht.env:PushT',
 )
 
+# A stable-envs environment for dataset-driven eval from state rows (no `pixels` column needed).
+# Registered with gymnasium directly, not `register`: it is built from `env_cfg`/`eval_cfg`, so it
+# has no default construction and does not belong in the WORLDS listing.
+registration.register(
+    id='swm/StableEnvsTask-v0',
+    entry_point='stable_worldmodel.envs.stable_envs_task:StableEnvsTask',
+)
+
 register(
     id='swm/SimplePointMaze-v0',
     entry_point='stable_worldmodel.envs.simple_point_maze:SimplePointMazeEnv',
