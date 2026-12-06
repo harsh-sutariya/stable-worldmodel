@@ -95,9 +95,7 @@ class StateRenderer:
         self.env.close()
 
     @classmethod
-    def from_config(
-        cls, env_cfg, *, device='cpu', size=None
-    ) -> 'StateRenderer':
+    def from_config(cls, env_cfg, *, device='cpu', size=None) -> StateRenderer:
         """Build from the ``render.env`` mapping (``id``, ``kwargs``, ``leaves``, ``zero``)."""
         leaves = [(i['leaf'], *i['columns']) for i in env_cfg['leaves']]
         return cls(
