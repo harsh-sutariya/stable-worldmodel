@@ -1,0 +1,61 @@
+defaults:
+  - launcher: local
+  - solver: cem
+  - objective: goal_mse
+  - _self_
+
+# PushT evaluated on stable-envs from a state-only dataset: the start state, the goal state and the goal
+# image all come from the dataset's state rows (no `pixels` column). Needs stable-envs (see docs).
+# Pair with a model trained with `render=stable_envs_pusht`, or any PushT LeWM.
+world:
+  env_name: swm/StableEnvsTask-v0
+  num_envs: ${eval.num_eval}
+  max_episode_steps: ??? # make sure it's >= eval_budget
+  device: cpu # device of the stable-envs environments
+  size: 224
+  env_cfg:
+    id: PushT
+    kwargs: {}
+    state_column: state
+    # State field <- [start, stop) columns of a state row: agent x, y, block x, y, block angle, agent vx, vy.
+    leaves:
+      - {leaf: current.body.agent.position, columns: [0, 2]}
+      - {leaf: current.body.block.position, columns: [2, 4]}
+      - {leaf: current.body.block.angle, columns: [4, 5]}
+    zero: [current.render_segments, current.render_segment_count]
+  eval_cfg:
+    observation_leaf: current.observation
+    proprio_columns: [0, 1, 5, 6]
+    # reset option <- dataset column ('goal_' columns come from the goal step of the episode)
+    reset_options:
+      state: state
+      goal_state: goal_state
+
+dataset:
+  stats: ${eval.dataset_name}
+  keys_to_cache:
+    - action
+    - proprio
+    - state
+
+seed: 42
+policy: random # ckpt name or random
+
+plan_config:
+  horizon: 5
+  receding_horizon: 5
+  action_block: 5 # frameskip
+
+eval:
+  num_eval: 50
+  goal_offset_steps: 25
+  eval_budget: 50
+  img_size: 224
+  dataset_name: pusht_state.h5
+  callables: [] # unused: the env resets itself from the dataset rows
+
+compile: false
+bf16: false
+
+output:
+  filename: pusht_state_results.txt

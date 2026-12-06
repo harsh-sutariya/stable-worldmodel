@@ -185,6 +185,17 @@ def eval_model(cfg: DictConfig, model=None) -> dict:
 
     callables = OmegaConf.to_container(cfg.eval.get('callables'), resolve=True)
 
+    # The comparison video places the dataset frames beside the agent's. They come
+    # from a `pixels` column, or, for a state-only dataset, from an env that can
+    # draw state rows (`render_states`, e.g. swm/StableEnvsTask-v0).
+    dataset_columns = set(dataset.column_names) | set(
+        getattr(dataset, '_schema_names', ())
+    )
+    can_video = 'pixels' in dataset_columns or hasattr(
+        world.envs.envs[0].unwrapped, 'render_states'
+    )
+    video_dir = results_path if can_video else None
+
     start_time = time.time()
     with torch.autocast(
         device_type=autocast_device, dtype=torch.bfloat16, enabled=use_bf16
@@ -196,7 +207,7 @@ def eval_model(cfg: DictConfig, model=None) -> dict:
             eval_budget=cfg.eval.eval_budget,
             episodes_idx=eval_episodes.tolist(),
             callables=callables,
-            video=results_path,
+            video=video_dir,
         )
     end_time = time.time()
 
