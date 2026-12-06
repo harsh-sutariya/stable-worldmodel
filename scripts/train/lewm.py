@@ -28,8 +28,14 @@ from utils import (
 sys.path.insert(0, str(Path(__file__).parent.parent / 'plan'))
 
 
-def lejepa_forward(self, batch, stage, cfg):
-    """Encode observations, predict next states, compute losses."""
+def lejepa_forward(self, batch, stage, cfg, pixels=None):
+    """Encode observations, predict next states, compute losses.
+
+    ``pixels`` (render.mode=online) draws the frames from the state rows on the
+    batch's device; ``None`` keeps the stored ``pixels`` column.
+    """
+    if pixels is not None:
+        batch['pixels'] = pixels(batch[cfg.render.state_column])
     ctx_len = cfg.wm.history_size
     n_preds = cfg.wm.num_preds
     lambd = cfg.loss.sigreg.weight
@@ -110,11 +116,35 @@ def run(cfg):
         dataset_name, transform=None, cache_dir=cache_dir, **dataset_cfg
     )
 
-    transforms = [get_img_preprocessor('pixels', 'pixels', cfg.img_size)]
+    render_cfg = cfg.get('render', {})
+    online = render_cfg.get('mode', 'stored') == 'online'
+    state_col = render_cfg.get('state_column', 'state')
+    pixels = None
+    if online:
+        # Frames are drawn from raw state rows on the training device, so the
+        # state column must reach the model unnormalised and no pixels are read.
+        from stable_worldmodel.data.state_render import StatePixels
+
+        if any(c.startswith('pixels') for c in cfg.data.dataset.keys_to_load):
+            raise ValueError(
+                'render.mode=online draws the frames itself; remove pixels '
+                'from data.dataset.keys_to_load (use a state-only dataset).'
+            )
+        stats = spt.data.dataset_stats.ImageNet
+        pixels = StatePixels(
+            OmegaConf.to_container(render_cfg.env, resolve=True),
+            cfg.img_size,
+            stats['mean'],
+            stats['std'],
+            render_size=render_cfg.get('size', 224),
+        )
+        transforms = []
+    else:
+        transforms = [get_img_preprocessor('pixels', 'pixels', cfg.img_size)]
 
     with open_dict(cfg):
         for col in cfg.data.dataset.keys_to_load:
-            if col.startswith('pixels'):
+            if col.startswith('pixels') or (online and col == state_col):
                 continue
             transforms.append(get_column_normalizer(dataset, col, col))
 
@@ -159,7 +189,7 @@ def run(cfg):
     world_model = spt.Module(
         model=world_model,
         sigreg=SIGReg(**cfg.loss.sigreg.kwargs),
-        forward=partial(lejepa_forward, cfg=cfg),
+        forward=partial(lejepa_forward, cfg=cfg, pixels=pixels),
         optim=optimizers,
     )
 

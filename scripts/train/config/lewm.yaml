@@ -2,6 +2,7 @@ defaults:
   - _self_
   - launcher: local
   - data: pusht
+  - render: stored
   - logger: aim
 
 hydra:

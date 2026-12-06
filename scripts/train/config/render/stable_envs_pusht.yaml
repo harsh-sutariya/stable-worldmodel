@@ -1,0 +1,19 @@
+# @package _global_
+# Draw frames from the dataset's state rows with stable-envs, on the training device.
+# Use with a state-only dataset (no `pixels` column), e.g. `data=pusht_state`.
+# Needs stable-envs with get_field: uv pip install -e path/to/stable-envs[pusht]
+render:
+  mode: online
+  state_column: state
+  size: 224   # draw size; frames are then resized to img_size, as the stored-pixel path does
+  env:
+    id: PushT
+    kwargs: {}
+    # State field <- [start, stop) columns of a state row:
+    # agent x, y, block x, y, block angle, agent vx, vy.
+    leaves:
+      - {leaf: current.body.agent.position, columns: [0, 2]}
+      - {leaf: current.body.block.position, columns: [2, 4]}
+      - {leaf: current.body.block.angle, columns: [4, 5]}
+    # Dataset rows hold no contact points, so frames show no contact markers.
+    zero: [current.render_segments, current.render_segment_count]
