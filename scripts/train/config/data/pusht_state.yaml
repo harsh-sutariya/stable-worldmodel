@@ -1,0 +1,27 @@
+# @package _global_
+# State-only PushT (about 160 MB, no pixels). Pair with `render=stable_envs_pusht`.
+# Make it from the full dataset with stable-envs' examples/lewm/make_dataset.py --states-only
+# (see docs/stable-envs-render.md).
+
+data:
+  dataset:
+    num_steps: ${eval:'${wm.num_preds} + ${wm.history_size}'}
+    frameskip: 5
+    name: pusht_state.h5
+    keys_to_load:
+      - action
+      - proprio
+      - state
+    keys_to_cache:
+      - action
+      - proprio
+      - state
+
+trainer:
+  max_epochs: 10
+
+# The probe reads pixels from the full dataset and the eval path still draws
+# its goal frames from stored pixels; both are separate steps, so they are off here.
+post_training:
+  run_probe: false
+  run_eval: false

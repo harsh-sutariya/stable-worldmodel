@@ -1,0 +1,4 @@
+# @package _global_
+# Default: read the stored `pixels` column of the dataset (legacy path).
+render:
+  mode: stored
