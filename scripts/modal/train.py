@@ -101,7 +101,7 @@ def train(name: str, overrides: list[str], git_info: dict):
         'name': name,
         'cmd': cmd,
         'git': git_info,
-        'gpu': os.environ.get('MODAL_GPU', 'L40S'),
+        'gpu': GPU,
         'start': time.time(),
     }
     (run_dir / 'manifest.json').write_text(json.dumps(manifest, indent=2))
