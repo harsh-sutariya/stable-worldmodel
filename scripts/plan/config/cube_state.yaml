@@ -1,0 +1,66 @@
+defaults:
+  - launcher: local
+  - solver: cem
+  - objective: goal_mse
+  - _self_
+
+# OGBench Cube evaluated on stable-envs from a state-only dataset: the start state, the goal cube position and
+# the goal image all come from the dataset's rows (no `pixels` column). Needs stable-envs[ogbench-manipulation].
+world:
+  env_name: swm/StableEnvsTask-v0
+  num_envs: ${eval.num_eval}
+  max_episode_steps: 100 # 2x eval_budget
+  device: cpu
+  size: 224
+  env_cfg:
+    id: OGBCube
+    kwargs: {}
+    state_column: state
+    leaves:
+      - {leaf: physics/qpos, columns: [0, 21]}
+    zero: []
+    reset_options:
+      variation_values:
+        agent.opacity: [1.0]
+        target.opacity: [0.0]
+  eval_cfg:
+    observation_leaf: physics/qpos
+    proprio_columns: [0, 1, 2, 3, 4, 5] # the six arm joints
+    # reset option <- dataset column ('goal_' columns come from the goal step of the episode)
+    reset_options:
+      qpos: qpos
+      qvel: qvel
+      task_info:
+        init_xyzs: privileged_block_0_pos
+        goal_xyzs: goal_privileged_block_0_pos
+    reset_constants:
+      task_info: {task_name: custom}
+
+dataset:
+  stats: ${eval.dataset_name}
+  keys_to_cache:
+    - action
+    - observation
+    - state
+    - qpos
+    - qvel
+    - privileged_block_0_pos
+
+seed: 42
+policy: lewm_agir_cube/weights_epoch_0010.pt
+
+plan_config:
+  horizon: 5
+  receding_horizon: 5
+  action_block: 5
+
+eval:
+  num_eval: 50
+  goal_offset_steps: 25
+  eval_budget: 50
+  img_size: 56
+  dataset_name: ogb_cube_state.h5
+  callables: []
+
+output:
+  filename: ogb_cube_state_results.txt

@@ -13,6 +13,9 @@ Install: ``uv pip install -e path/to/stable-envs[pusht]`` (a stable-envs release
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
+import numpy as np
 import torch
 
 __all__ = ['StateRenderer', 'StatePixels']
@@ -28,6 +31,15 @@ def _import_snv():
             '`uv pip install -e path/to/stable-envs[pusht]`; use render=stored to read the pixels column instead.'
         ) from e
     return snv, get_field
+
+
+def _to_arrays(value):
+    """Config mappings and lists as dicts of arrays (``None`` stays ``None``)."""
+    if value is None:
+        return None
+    if isinstance(value, Mapping):
+        return {k: _to_arrays(v) for k, v in value.items()}
+    return np.asarray(value, dtype=np.float64)
 
 
 class StateRenderer:
@@ -47,13 +59,16 @@ class StateRenderer:
         device='cpu',
         size=None,
         env_kwargs=None,
+        reset_options=None,
         seed=0,
     ):
         snv, self._get_field = _import_snv()
         self.env = snv.make(
             env_id, num_envs=1, device=device, **dict(env_kwargs or {})
         )
-        self.env.reset(seed=seed)
+        # Reset options fix what the State keeps and a frame shows, for example variation_values for an
+        # opaque arm. Lists become arrays, as the environments expect.
+        self.env.reset(seed=seed, options=_to_arrays(reset_options))
         self.size = size
         self.leaves = [(k, int(a), int(b)) for k, a, b in leaves]
         self.zero = list(zero)
@@ -105,6 +120,7 @@ class StateRenderer:
             device=device,
             size=size,
             env_kwargs=dict(env_cfg.get('kwargs') or {}),
+            reset_options=env_cfg.get('reset_options'),
         )
 
 

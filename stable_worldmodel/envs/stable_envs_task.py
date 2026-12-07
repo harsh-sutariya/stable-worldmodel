@@ -14,6 +14,8 @@ Use it through ``scripts/plan/config/pusht_state.yaml``; the id is ``swm/StableE
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import gymnasium as gym
 import numpy as np
 import torch
@@ -51,9 +53,19 @@ class StableEnvsTask(gym.Env):
         self.state_column = env_cfg['state_column']
         # A State packs its leaves by dtype, so they are read with get_field, not state.get(...).
         self._get_field = _import_snv()[1]
-        self.observation_leaf = str(eval_cfg['observation_leaf'])
+        leaf = eval_cfg['observation_leaf']
+        # One State leaf, or several whose values are joined (the 'state' observation must be as wide as the
+        # dataset's state column, which the evaluation compares it with).
+        self.observation_leaves = (
+            [str(leaf)] if isinstance(leaf, str) else [str(k) for k in leaf]
+        )
         self.proprio = list(eval_cfg['proprio_columns'])
         self.reset_columns = dict(eval_cfg['reset_options'])
+        # Fixed entries of a dict option, such as Cube's task_name (a string, so not a dataset column).
+        self.reset_constants = {
+            k: dict(v)
+            for k, v in dict(eval_cfg.get('reset_constants') or {}).items()
+        }
 
         spec = self.env.action_spec
         low, high = (
@@ -61,11 +73,7 @@ class StableEnvsTask(gym.Env):
             for v in (spec.low, spec.high)
         )
         self.action_space = gym.spaces.Box(low, high, dtype=np.float32)
-        dim = int(
-            self._get_field(self.env.get_state(), self.observation_leaf).shape[
-                -1
-            ]
-        )
+        dim = int(self._observation_tensor(self.env.get_state()).shape[-1])
 
         def box(n):
             return gym.spaces.Box(-np.inf, np.inf, (n,), np.float64)
@@ -82,14 +90,36 @@ class StableEnvsTask(gym.Env):
             goal_row[f'goal_{self.state_column}'], np.float32
         )
         rows = {**init_row, **goal_row}
-        return {
-            name: np.asarray(rows[col], np.float64)
-            for name, col in self.reset_columns.items()
-        }
+
+        def value(col):
+            # A mapping builds a dict option (for example Cube's task_info) from several columns.
+            if isinstance(col, Mapping):
+                return {k: value(c) for k, c in col.items()}
+            return np.atleast_1d(np.asarray(rows[col], np.float64))
+
+        options = {}
+        for name, col in self.reset_columns.items():
+            options[name] = value(col)
+            if isinstance(col, Mapping):  # dict leaves are batched rows
+                options[name] = {
+                    k: np.atleast_2d(v) for k, v in options[name].items()
+                }
+        for name, const in self.reset_constants.items():
+            options.setdefault(name, {}).update(const)
+        return options
+
+    def _observation_tensor(self, state):
+        return torch.cat(
+            [
+                self._get_field(state, k).reshape(len(state), -1)
+                for k in self.observation_leaves
+            ],
+            -1,
+        )
 
     def _observation(self, state):
         obs = (
-            self._get_field(state, self.observation_leaf)[0]
+            self._observation_tensor(state)[0]
             .detach()
             .cpu()
             .numpy()
