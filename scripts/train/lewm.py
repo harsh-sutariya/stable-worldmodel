@@ -5,6 +5,7 @@ from pathlib import Path
 
 import hydra
 import lightning as pl
+import numpy as np
 import stable_pretraining as spt
 import stable_worldmodel as swm
 import torch
@@ -99,6 +100,25 @@ def lejepa_forward(self, batch, stage, cfg, pixels=None):
     return output
 
 
+def split_by_episode(dataset, train_frac, seed):
+    """Split windows so no episode appears in both sets.
+
+    The split depends only on ``seed`` (not the training seed), so every arm and seed
+    shares the same held-out episodes. Episodes are shuffled, the first ``train_frac`` train.
+    """
+    eps = np.array([ep for ep, _ in dataset.clip_indices])
+    uniq = np.unique(eps)
+    perm = np.random.default_rng(seed).permutation(uniq)
+    val_eps = set(perm[int(len(uniq) * train_frac) :].tolist())
+    is_val = np.array([e in val_eps for e in eps.tolist()])
+    train_idx = np.nonzero(~is_val)[0].tolist()
+    val_idx = np.nonzero(is_val)[0].tolist()
+    return (
+        torch.utils.data.Subset(dataset, train_idx),
+        torch.utils.data.Subset(dataset, val_idx),
+    )
+
+
 @hydra.main(version_base=None, config_path='./config', config_name='lewm')
 def run(cfg):
     #########################
@@ -155,9 +175,14 @@ def run(cfg):
     dataset.transform = spt.data.transforms.Compose(*transforms)
 
     rnd_gen = torch.Generator().manual_seed(cfg.seed)
-    train_set, val_set = spt.data.random_split(
-        dataset, [cfg.train_split, 1 - cfg.train_split], generator=rnd_gen
-    )
+    if cfg.get('split_by_episode', False):
+        train_set, val_set = split_by_episode(
+            dataset, cfg.train_split, cfg.get('split_seed', 0)
+        )
+    else:
+        train_set, val_set = spt.data.random_split(
+            dataset, [cfg.train_split, 1 - cfg.train_split], generator=rnd_gen
+        )
 
     train = torch.utils.data.DataLoader(
         train_set, **cfg.loader, generator=rnd_gen
