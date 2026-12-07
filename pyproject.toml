@@ -26,6 +26,7 @@ dependencies = [
   "rich",
   "hydra-core",
   "aim>=3.29.1",
+  "modal>=1.6.4",
 ]
 
 [project.scripts]

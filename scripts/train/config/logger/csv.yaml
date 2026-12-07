@@ -1,0 +1,4 @@
+# Local CSV metrics (no account or secret). Written to <run dir>/<name>/version_*/metrics.csv.
+_target_: lightning.pytorch.loggers.CSVLogger
+save_dir: ${hydra:runtime.cwd}
+name: ${output_model_name}
