@@ -47,7 +47,7 @@ image = (
     .add_local_dir(str(SWM), '/src/swm', copy=True, ignore=IGNORE)
     .add_local_dir(str(ENVS), '/src/envs', copy=True, ignore=IGNORE)
     .run_commands(
-        "pip install -e '/src/swm[train,data,env]' -e '/src/envs[pusht]'"
+        "pip install -e '/src/swm[train,data,env,format]' -e '/src/envs[pusht]'"
     )
     .env({'STABLEWM_HOME': f'{VOL_PATH}/swm', 'MUJOCO_GL': 'egl'})
 )
