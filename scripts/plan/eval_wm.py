@@ -39,6 +39,17 @@ def episode_col(dataset):
     return 'episode_idx' if 'episode_idx' in names else 'ep_idx'
 
 
+def heldout_episodes(episode_ids, train_frac, seed):
+    """Episodes that ``scripts/train/lewm.py`` holds out when ``split_by_episode=true``.
+
+    Same permutation as ``split_by_episode`` there, so an eval started from these episodes never
+    sees a training episode. ``tests/plan/test_heldout_eval.py`` pins the two together.
+    """
+    uniq = np.unique(episode_ids)
+    perm = np.random.default_rng(seed).permutation(uniq)
+    return np.sort(perm[int(len(uniq) * train_frac) :])
+
+
 def get_episodes_length(dataset, episodes):
     col_name = episode_col(dataset)
 
@@ -90,6 +101,14 @@ def eval_model(cfg: DictConfig, model=None) -> dict:
     ep_indices, _ = np.unique(
         stats_dataset.get_col_data(col_name), return_index=True
     )
+    heldout = cfg.eval.get('heldout')
+    if (
+        heldout
+    ):  # draw eval starts only from the episodes the model never trained on
+        ep_indices = heldout_episodes(
+            ep_indices, heldout.train_split, heldout.split_seed
+        )
+        print(f'[eval] held-out episodes: {len(ep_indices)}')
 
     process = {}
     for col in cfg.dataset.keys_to_cache:
@@ -151,9 +170,14 @@ def eval_model(cfg: DictConfig, model=None) -> dict:
     # Map each dataset row’s episode_idx to its max_start_idx
     col_name = episode_col(dataset)
     max_start_per_row = np.array(
-        [max_start_idx_dict[ep_id] for ep_id in dataset.get_col_data(col_name)]
+        [
+            max_start_idx_dict.get(ep_id, -1)
+            for ep_id in dataset.get_col_data(col_name)
+        ]
     )
-    valid_mask = dataset.get_col_data('step_idx') <= max_start_per_row
+    valid_mask = (dataset.get_col_data('step_idx') <= max_start_per_row) & (
+        max_start_per_row >= 0
+    )
     valid_indices = np.nonzero(valid_mask)[0]
     print(valid_mask.sum(), 'valid starting points found for evaluation.')
 
