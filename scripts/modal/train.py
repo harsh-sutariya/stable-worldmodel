@@ -104,7 +104,11 @@ def train(name: str, overrides: list[str], git_info: dict):
         'name': name,
         'cmd': cmd,
         'git': git_info,
-        'gpu': GPU,
+        'gpu': subprocess.run(
+            ['nvidia-smi', '--query-gpu=name', '--format=csv,noheader'],
+            capture_output=True,
+            text=True,
+        ).stdout.strip(),
         'start': time.time(),
     }
     (run_dir / 'manifest.json').write_text(json.dumps(manifest, indent=2))
