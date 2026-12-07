@@ -83,8 +83,11 @@ def _guard():
     return info
 
 
+GPU = os.environ.get('SWM_MODAL_GPU', 'L40S')
+
+
 @app.function(
-    image=image, gpu='L40S', volumes={VOL_PATH: volume}, timeout=60 * 60 * 6
+    image=image, gpu=GPU, volumes={VOL_PATH: volume}, timeout=60 * 60 * 6
 )
 def train(name: str, overrides: list[str], git_info: dict):
     run_dir = Path(VOL_PATH) / 'swm' / 'runs' / name
