@@ -130,6 +130,16 @@ def mechanism_metrics(Z, S, env, seed=0):
     }
 
 
+def heldout_episodes(episode_ids, train_frac, seed):
+    """The episodes ``scripts/train/lewm.py`` holds out under ``split_by_episode=true``.
+
+    Same permutation as there and in ``scripts/plan/eval_wm.py``; ``tests/plan/test_heldout_eval.py`` pins them.
+    """
+    uniq = np.unique(episode_ids)
+    perm = np.random.default_rng(seed).permutation(uniq)
+    return np.sort(perm[int(len(uniq) * train_frac) :])
+
+
 # CLI: encode windows from a pixel dataset and report the metrics.
 
 
@@ -142,7 +152,11 @@ def encode_windows(
     frameskip,
     device,
     batch_size=32,
+    render=None,
+    heldout=None,
 ):
+    """Encode dataset windows. ``render``: a render yaml (state-only dataset, frames drawn from the
+    state rows as in training). ``heldout``: (train_split, split_seed), use only held-out episodes."""
     import stable_pretraining as spt
     import torch
 
@@ -155,12 +169,38 @@ def encode_windows(
         dataset,
         num_steps=window,
         frameskip=frameskip,
-        keys_to_load=['pixels', 'state'],
+        keys_to_load=['state'] if render else ['pixels', 'state'],
     )
-    ds.transform = spt.data.transforms.Compose(
-        spt.data.transforms.ToImage(**stats, source='pixels', target='pixels'),
-        spt.data.transforms.Resize(img_size, source='pixels', target='pixels'),
-    )
+    draw = None
+    if render:
+        from omegaconf import OmegaConf
+
+        from stable_worldmodel.data.state_render import StatePixels
+
+        rc = OmegaConf.to_container(
+            OmegaConf.load(render).render, resolve=True
+        )
+        draw = StatePixels(
+            rc['env'],
+            img_size,
+            stats['mean'],
+            stats['std'],
+            rc.get('size', 224),
+        )
+    else:
+        ds.transform = spt.data.transforms.Compose(
+            spt.data.transforms.ToImage(
+                **stats, source='pixels', target='pixels'
+            ),
+            spt.data.transforms.Resize(
+                img_size, source='pixels', target='pixels'
+            ),
+        )
+    if heldout:
+        eps = np.array([e for e, _ in ds.clip_indices])
+        held = set(heldout_episodes(eps, *heldout).tolist())
+        keep = [i for i, e in enumerate(eps.tolist()) if e in held]
+        ds = torch.utils.data.Subset(ds, keep)
     gen = torch.Generator().manual_seed(
         0
     )  # fixed windows so models are compared on the same ones
@@ -170,7 +210,11 @@ def encode_windows(
     zs, ss, n = [], [], 0
     with torch.no_grad():
         for batch in loader:
-            px = batch['pixels'].to(device)
+            px = (
+                draw(batch['state'].to(device))
+                if draw
+                else batch['pixels'].to(device)
+            )
             b, t = px.shape[:2]
             z = model.encode({'pixels': px})[
                 'emb'
@@ -196,6 +240,18 @@ def main():
     p.add_argument('--frameskip', type=int, default=5)
     p.add_argument('--device', default='cpu')
     p.add_argument('--out', type=Path)
+    p.add_argument(
+        '--render',
+        type=Path,
+        help='render yaml (scripts/train/config/render/*.yaml) for a state-only dataset',
+    )
+    p.add_argument(
+        '--heldout',
+        type=float,
+        nargs=2,
+        metavar=('TRAIN_SPLIT', 'SPLIT_SEED'),
+        help='use only episodes held out of training',
+    )
     a = p.parse_args()
     Z, S = encode_windows(
         a.ckpt,
@@ -205,6 +261,8 @@ def main():
         a.window,
         a.frameskip,
         a.device,
+        render=a.render,
+        heldout=(a.heldout[0], int(a.heldout[1])) if a.heldout else None,
     )
     res = {
         'ckpt': a.ckpt,
