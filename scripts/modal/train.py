@@ -19,9 +19,12 @@ from pathlib import Path
 
 import modal
 
-HERE = Path(__file__).resolve()
-SWM = HERE.parents[2]  # projects/stable-worldmodel
-ENVS = SWM.parent / 'stable-envs'
+SWM = (
+    Path(__file__).resolve().parents[2]
+    if modal.is_local()
+    else Path('/src/swm')
+)  # projects/stable-worldmodel
+ENVS = SWM.parent / 'stable-envs' if modal.is_local() else Path('/src/envs')
 VOL_PATH = '/vol'
 IGNORE = [
     '.venv',
