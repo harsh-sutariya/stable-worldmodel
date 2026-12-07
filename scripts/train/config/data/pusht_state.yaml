@@ -1,7 +1,7 @@
 # @package _global_
 # State-only PushT (about 160 MB, no pixels). Pair with `render=stable_envs_pusht`.
 # Make it from the full dataset with stable-envs' examples/lewm/make_dataset.py --states-only
-# (see docs/stable-envs-render.md).
+# (see docs/guides/stable-envs-render.md).
 
 data:
   dataset:

@@ -1,0 +1,15 @@
+# @package _global_
+# Draw TwoRoom frames from the dataset's state rows with stable-envs (see render/stable_envs_pusht.yaml).
+# Use with `data=tworoom_state`. Parity with the stored pixels: 0.06/255 mean absolute difference.
+render:
+  mode: online
+  state_column: state
+  size: 224
+  env:
+    id: TwoRoom
+    kwargs: {}
+    # State row: agent x, y, target x, y. The wall and doors are fixed in this dataset.
+    leaves:
+      - {leaf: agent.position, columns: [0, 2]}
+      - {leaf: target.position, columns: [2, 4]}
+    zero: []

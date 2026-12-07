@@ -1,0 +1,19 @@
+# @package _global_
+# Draw OGBench Cube frames from the dataset's state rows with stable-envs (see render/stable_envs_pusht.yaml).
+# Use with `data=ogb_cube_state`. Parity with the stored pixels: 1.2/255 mean absolute difference.
+render:
+  mode: online
+  state_column: state
+  size: 224
+  env:
+    id: OGBCube
+    kwargs: {}
+    # State row: the 21 MuJoCo joint positions (the arm, the gripper and the cube).
+    leaves:
+      - {leaf: physics/qpos, columns: [0, 21]}
+    zero: []
+    # The stored frames have an opaque arm and no goal cube.
+    reset_options:
+      variation_values:
+        agent.opacity: [1.0]
+        target.opacity: [0.0]

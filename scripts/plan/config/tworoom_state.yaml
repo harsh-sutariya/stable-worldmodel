@@ -1,0 +1,55 @@
+defaults:
+  - launcher: local
+  - solver: cem
+  - objective: goal_mse
+  - _self_
+
+# TwoRoom evaluated on stable-envs from a state-only dataset: the start state, the goal position and the
+# goal image all come from the dataset's state rows (no `pixels` column). Needs stable-envs.
+world:
+  env_name: swm/StableEnvsTask-v0
+  num_envs: ${eval.num_eval}
+  max_episode_steps: 300 # 2x eval_budget
+  device: cpu
+  size: 224
+  env_cfg:
+    id: TwoRoom
+    kwargs: {}
+    state_column: state
+    leaves:
+      - {leaf: agent.position, columns: [0, 2]}
+      - {leaf: target.position, columns: [2, 4]}
+    zero: []
+  eval_cfg:
+    observation_leaf: [agent.position, target.position] # joined: as wide as the state column
+    proprio_columns: [0, 1]
+    # reset option <- dataset column ('goal_' columns come from the goal step of the episode)
+    reset_options:
+      state: proprio # agent start position
+      target_state: goal_proprio # reward target: the agent position at the goal step
+
+dataset:
+  stats: ${eval.dataset_name}
+  keys_to_cache:
+    - action
+    - proprio
+    - state
+
+seed: 42
+policy: lewm_tworoom/weights_epoch_0010.pt
+
+plan_config:
+  horizon: 1
+  receding_horizon: 1
+  action_block: 5
+
+eval:
+  num_eval: 50
+  goal_offset_steps: 25
+  eval_budget: 50
+  img_size: 56
+  dataset_name: tworoom_state.h5
+  callables: []
+
+output:
+  filename: tworoom_state_results.txt

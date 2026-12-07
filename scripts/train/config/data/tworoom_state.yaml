@@ -1,0 +1,31 @@
+# @package _global_
+# State-only TwoRoom (about 160 MB, no pixels). Pair with `render=stable_envs_tworoom`.
+# Make it from tworoom.h5 with scripts/data/make_state_dataset.py ... --state pos_agent pos_target
+# (see docs/guides/stable-envs-render.md).
+
+data:
+  dataset:
+    num_steps: ${eval:'${wm.num_preds} + ${wm.history_size}'}
+    frameskip: 5
+    name: tworoom_state.h5
+    keys_to_load:
+      - action
+      - proprio
+      - state
+    keys_to_cache:
+      - action
+      - proprio
+      - state
+
+# Paper (Appendix D): TwoRoom-specific model and training overrides
+img_size: 56
+wm:
+  history_size: 1
+
+trainer:
+  max_epochs: 10
+
+# The probe reads pixels from the full dataset; it is a separate step, so it is off here.
+post_training:
+  run_probe: false
+  run_eval: false

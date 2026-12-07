@@ -1,0 +1,30 @@
+# @package _global_
+# State-only OGBench Cube (about 0.8 GB, no pixels). Pair with `render=stable_envs_cube`.
+# Make it from the Lance dataset with scripts/data/make_state_dataset.py (see docs/guides/stable-envs-render.md):
+#   --keep action observation qpos qvel privileged_block_0_pos privileged_block_0_quat --state qpos
+
+data:
+  dataset:
+    name: ogb_cube_state.h5
+    num_steps: ${eval:'${wm.num_preds} + ${wm.history_size}'}
+    frameskip: 5
+    keys_to_load:
+      - action
+      - observation
+      - state
+    keys_to_cache:
+      - action
+      - observation
+      - state
+
+# Paper (Appendix D): OGBench-Cube model overrides
+img_size: 56
+wm:
+  history_size: 3
+
+trainer:
+  max_epochs: 10
+
+post_training:
+  run_probe: false
+  run_eval: false

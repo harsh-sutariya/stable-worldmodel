@@ -125,3 +125,87 @@ def test_task_env_steps(task):
 def test_task_env_renders_dataset_states_for_the_video(task):
     frames = task.render_states(ROWS.numpy())
     assert frames.shape == (3, 224, 224, 3) and frames.dtype == np.uint8
+
+
+# --- TwoRoom: a state row is the agent and target positions -------------------------------------------
+
+TWOROOM_ENV = {
+    'id': 'TwoRoom',
+    'kwargs': {},
+    'state_column': 'state',
+    'leaves': [
+        {'leaf': 'agent.position', 'columns': [0, 2]},
+        {'leaf': 'target.position', 'columns': [2, 4]},
+    ],
+    'zero': [],
+}
+TWOROOM_ROWS = np.array(
+    [[60.0, 112.0, 164.0, 112.0], [160.0, 60.0, 30.0, 180.0]], np.float32
+)
+
+
+def test_tworoom_renders_the_agent_where_the_row_says():
+    r = StateRenderer.from_config(TWOROOM_ENV, device='cpu', size=224)
+    try:
+        frames = r(torch.as_tensor(TWOROOM_ROWS))
+        assert frames.shape == (2, 224, 224, 3)
+        assert not torch.equal(frames[0], frames[1])
+        # the agent is the red disc: its centre of mass sits at the row's position
+        red = (
+            (frames[..., 0] > 200)
+            & (frames[..., 1] < 60)
+            & (frames[..., 2] < 60)
+        )
+        for i in range(2):
+            ys, xs = torch.nonzero(red[i], as_tuple=True)
+            assert abs(xs.float().mean() - TWOROOM_ROWS[i, 0]) < 2
+            assert abs(ys.float().mean() - TWOROOM_ROWS[i, 1]) < 2
+    finally:
+        r.close()
+
+
+def test_tworoom_task_env_joins_leaves_and_reads_dataset_options():
+    from stable_worldmodel.envs.stable_envs_task import StableEnvsTask
+
+    eval_cfg = {
+        'observation_leaf': ['agent.position', 'target.position'],
+        'proprio_columns': [0, 1],
+        'reset_options': {'state': 'proprio', 'target_state': 'goal_proprio'},
+    }
+    t = StableEnvsTask(TWOROOM_ENV, eval_cfg, device='cpu', size=224)
+    try:
+        options = t.reset_options_from_dataset(
+            {'proprio': TWOROOM_ROWS[0, :2]},
+            {
+                'goal_proprio': TWOROOM_ROWS[1, :2],
+                'goal_state': TWOROOM_ROWS[1],
+            },
+        )
+        obs, info = t.reset(seed=0, options=options)
+        # the state observation is as wide as the dataset's state column
+        assert obs['state'].shape == (4,) and obs['proprio'].shape == (2,)
+        assert np.allclose(obs['state'][:2], TWOROOM_ROWS[0, :2], atol=1e-3)
+        assert np.allclose(obs['state'][2:], TWOROOM_ROWS[1, :2], atol=1e-3)
+        assert info['goal'].shape == (224, 224, 3)
+    finally:
+        t.close()
+
+
+def test_dict_reset_options_are_built_from_columns_and_constants():
+    from stable_worldmodel.envs.stable_envs_task import StableEnvsTask
+
+    t = object.__new__(StableEnvsTask)  # only the option mapping is under test
+    t.state_column = 'state'
+    t.reset_columns = {
+        'qpos': 'qpos',
+        'task_info': {'init_xyzs': 'pos', 'goal_xyzs': 'goal_pos'},
+    }
+    t.reset_constants = {'task_info': {'task_name': 'custom'}}
+    out = t.reset_options_from_dataset(
+        {'qpos': np.zeros(21), 'pos': np.array([0.4, 0.1, 0.02])},
+        {'goal_state': np.zeros(21), 'goal_pos': np.array([0.5, 0.0, 0.02])},
+    )
+    assert out['qpos'].shape == (21,)
+    assert out['task_info']['goal_xyzs'].shape == (1, 3)
+    assert out['task_info']['init_xyzs'].shape == (1, 3)
+    assert out['task_info']['task_name'] == 'custom'
