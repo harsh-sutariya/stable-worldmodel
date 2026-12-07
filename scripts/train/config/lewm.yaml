@@ -14,6 +14,8 @@ subdir: ${output_model_name}
 
 num_workers: 6
 train_split: 0.9
+split_by_episode: false  # true: no episode in both train and val (needed for a held-out-episode eval)
+split_seed: 0            # shared by all arms and seeds, so the held-out episodes are the same
 seed: 3072
 img_size: 224
 patch_size: 14
